@@ -2,37 +2,37 @@
 
 **Project:** SeismoPulse (`com.ilabs.applab.seismopulse`)  
 **Repository:** https://github.com/Jay-D21/seismopulse  
-**Current Phase:** PHASE_1_RESEARCH_AND_REPO -> Transitioning to PHASE_2_ARCHITECTURE  
+**Current Phase:** PHASE_2_ARCHITECTURE -> Transitioning to PHASE_3_IMPLEMENTATION  
 
 ---
 
 ## 1. Persistent Architectural Decisions
 
-- **Framework:** Flutter `3.38.5` (Dart `3.10.4`) targeting Android (API 24+ / targetSdk 35-36) and iOS (14.0+).
-- **Why Flutter + Impeller:** Allows high-FPS `CustomPainter` live bio-oscilloscopes, native GLSL fragment shaders (`FragmentProgram`), deterministic pure-Dart DSP isolates/units, and clean cross-platform sensor/camera access.
-- **Core Signal Processing Strategy:**
-  - Pure-Dart DSP engine (`lib/core/dsp/`) decoupled completely from Flutter UI so every filter, FFT spectrum, and peak detector can be verified against physically realistic synthetic SCG/PPG signals in `flutter test`.
-  - **Chest SCG Pipeline:** 3-axis accelerometer (`sensors_plus` @ `SensorInterval.fastestInterval` / ~100 Hz), irregular timestamp resampling to uniform 100 Hz grid via linear interpolation, 4th-order Butterworth IIR bandpass (`0.8 Hz – 25.0 Hz`) for mechanical cardiac impulses + low-pass envelope (`0.1 Hz – 0.55 Hz`) for thoracic respiration, adaptive refractory peak detection, and motion-artifact SQI rejection.
-  - **Optical PPG Pipeline:** Rear camera YUV420/BGRA8888 center-ROI mean red/green channel extraction with torch ON (`camera`), uniform 30 Hz resampling, DC baseline removal + Butterworth bandpass (`0.65 Hz – 4.0 Hz`, 39–240 BPM), parabolic peak interpolation for sub-frame IBI accuracy, and Welch/Hann FFT (`fftea`) for LF (0.04–0.15 Hz) & HF (0.15–0.40 Hz) autonomic power.
-- **State & Storage:** `sqflite` local-first relational database for sessions, IBI arrays, and rolling 14-day morning baseline Z-scores; `flutter_riverpod` for reactive state; zero cloud, zero auth, zero analytics.
+- **Framework:** Flutter `3.38.5` (Dart `3.10.4`) targeting Android (minSdk 24, targetSdk 36) and iOS (deployment target 14.0).
+- **Packages Selected:**
+  - `sensors_plus ^7.1.1`: 100 Hz triaxial IMU accelerometer (`SensorInterval.fastestInterval`).
+  - `camera ^0.12.0+2`: Rear camera frame streaming (`YUV420`/`BGRA8888`) + torch LED for optical PPG.
+  - `fftea ^1.5.0+1`: Pure-Dart real FFT for heart/respiratory frequency peaks & LF/HF HRV spectral ratio.
+  - `sqflite ^2.4.2+1` (+ `sqflite_common_ffi` dev): Zero-cloud local biometric vault.
+  - `flutter_riverpod ^3.3.2`: Riverpod 3 `Notifier` / `NotifierProvider` reactive state architecture.
+  - `wakelock_plus`, `permission_handler`, `share_plus`, `path_provider`, `shared_preferences`, `intl`, `path`.
+- **Custom Shader:** `shaders/bio_plasma.frag` compiled via Flutter Impeller runtime effect, driven by breathing phase, coherence score, and live heartbeat shockwave ripple.
+- **Asset Generation:** `scripts/generate_brand_assets.py` (Python PIL) deterministically builds master 1024x1024 icon, adaptive foregrounds, iOS `AppIcon.appiconset`, Play Store 512x512 icon, and 1024x500 Feature Graphic.
 
 ---
 
 ## 2. Progress Tracker
 
-- [x] Phase 1: Multi-source market research across Reddit, HN, arXiv, Product Hunt, GitHub, pub.dev
-- [x] Phase 1: Flutter project scaffolded (`seismopulse`)
-- [x] Phase 1: `RESEARCH_LOG.md`, `README.md`, `SPECIFICATION.md`, `CONTEXT_LOG.md`, `BUILD_AND_TEST_LOG.md` drafted
-- [ ] Phase 1: Create GitHub repo `Jay-D21/seismopulse` and push initial commit
-- [ ] Phase 2: `ARCHITECTURE.md` + `pubspec.yaml` dependencies + Android/iOS permissions
-- [ ] Phase 3: Implement DSP engine, SQLite vault, GLSL shaders, Oscilloscope, SCG/PPG capture, Resonance Coach, History & Export
-- [ ] Phase 4: Static analysis, comprehensive DSP/widget/edge-case tests, 2 polish iterations, release APK/AAB & iOS verification
-- [ ] Phase 5: Store release kit, icons/feature graphic, GitHub Release `v1.0.0`
+- [x] Phase 1: Market research, GitHub repo `Jay-D21/seismopulse`, `README.md`, `SPECIFICATION.md`
+- [x] Phase 2: `ARCHITECTURE.md`, `pubspec.yaml` dependencies, Android/iOS permissions & deployment targets, GLSL shader & brand icons generated
+- [ ] Phase 3: Implement Core DSP Engine, SQLite Vault & Readiness Engine, Theme & Custom Widgets, Pulse Lab, Coherence Orb, Vault & Export, Guide & Onboarding
+- [ ] Phase 4: Static analysis, DSP + widget + edge-case tests, 2 polish iterations, release APK/AAB & iOS verification
+- [ ] Phase 5: Store release kit & GitHub `v1.0.0` release
 
 ---
 
 ## 3. Wake-Up Instructions (Next Session)
 
-1. Confirm `Jay-D21/seismopulse` remote is pushed.
-2. Add packages (`sensors_plus`, `camera`, `fftea`, `sqflite`, `path_provider`, `share_plus`, `permission_handler`, `wakelock_plus`, `flutter_riverpod`, `intl`) and write `ARCHITECTURE.md`.
-3. Begin building `lib/core/dsp/` and verify every DSP stage with deterministic unit tests before wiring live hardware streams.
+1. Implement `lib/core/dsp/` (`biquad_filter.dart`, `fft_analyzer.dart`, `peak_detector.dart`, `hrv_metrics.dart`, `scg_processor.dart`, `ppg_processor.dart`, `synthetic_signals.dart`).
+2. Implement `lib/core/storage/` (`vault_database.dart`, `readiness_engine.dart`) and `lib/core/export/session_exporter.dart`.
+3. Build UI screens and live sensor controllers.

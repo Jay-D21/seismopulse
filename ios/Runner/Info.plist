@@ -5,7 +5,11 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Seismopulse</string>
+	<string>SeismoPulse</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SeismoPulse uses the rear camera and flash exclusively on-device to capture optical fingertip photoplethysmography (PPG) pulse waves. No images or video are ever saved or transmitted.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>SeismoPulse reads high-rate accelerometer micro-vibrations locally to perform chest seismocardiography (SCG) and respiratory wave analysis.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
