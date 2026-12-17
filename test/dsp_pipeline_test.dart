@@ -328,5 +328,65 @@ void main() {
       expect(ppg.snapshot().fingerDetected, isFalse);
       expect(ppg.latestIbis, isEmpty);
     });
+
+    test('PpgProcessor recovers cleanly after finger removal and re-placement', () {
+      final ppg = PpgProcessor();
+      final phase1 = SyntheticSignalGenerator.generatePpg(
+        durationSeconds: 12.0,
+        heartRateBpm: 70.0,
+        seed: 3,
+      );
+      for (final s in phase1) {
+        ppg.addRgbSample(
+          red: s.red,
+          green: s.green,
+          blue: s.blue,
+          timestampUs: s.timestampUs,
+        );
+      }
+      expect(ppg.snapshot().fingerDetected, isTrue);
+
+      // Remove finger for 1 second
+      final lastTs = phase1.last.timestampUs;
+      for (var i = 1; i <= 30; i++) {
+        ppg.addRgbSample(
+          red: 60.0,
+          green: 60.0,
+          blue: 65.0,
+          timestampUs: lastTs + i * 33333,
+        );
+      }
+      expect(ppg.snapshot().fingerDetected, isFalse);
+
+      // Re-place finger and confirm re-lock without NaN/crash
+      final phase2 = SyntheticSignalGenerator.generatePpg(
+        durationSeconds: 16.0,
+        heartRateBpm: 82.0,
+        seed: 5,
+      );
+      for (final s in phase2) {
+        ppg.addRgbSample(
+          red: s.red,
+          green: s.green,
+          blue: s.blue,
+          timestampUs: lastTs + 2000000 + s.timestampUs,
+        );
+      }
+      final snap = ppg.snapshot();
+      expect(snap.fingerDetected, isTrue);
+      expect(snap.metrics.bpm.isFinite, isTrue);
+      expect(snap.metrics.bpm, closeTo(82.0, 4.5));
+    });
+
+    test('ScgProcessor ignores NaN, Infinity, and backward timestamps safely', () {
+      final scg = ScgProcessor();
+      scg.addSample(x: double.nan, y: 0, z: 9.8, timestampUs: 0);
+      scg.addSample(x: 0, y: double.infinity, z: 9.8, timestampUs: 10000);
+      expect(scg.snapshot().sampleCount, 0);
+
+      scg.addSample(x: 0.0, y: 0.0, z: 9.8, timestampUs: 100000);
+      scg.addSample(x: 0.0, y: 0.0, z: 9.8, timestampUs: 50000); // backward
+      expect(scg.snapshot().sampleCount, 1);
+    });
   });
 }

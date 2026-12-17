@@ -136,15 +136,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tab 1: Pulse Lab
+    // Tab 1: Pulse Lab + live view switcher (Wave / Poincare / IBI)
     expect(find.text('Chest SCG (100 Hz)'), findsOneWidget);
     expect(find.text('Camera PPG'), findsOneWidget);
+    await tester.tap(find.text('Poincaré'));
+    await tester.pumpAndSettle();
+    expect(find.text('POINCARÉ HRV GEOMETRY'), findsOneWidget);
+    await tester.tap(find.text('IBI'));
+    await tester.pumpAndSettle();
+    expect(find.text('BEAT-TO-BEAT IBI TACHOGRAM (RSA)'), findsOneWidget);
+    await tester.tap(find.text('Wave'));
+    await tester.pumpAndSettle();
 
-    // Tab 2: Coherence Orb
+    // Tab 2: Coherence Orb + protocol cadence & duration presets
     await tester.tap(find.text('Coherence'));
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('Coherence Orb'), findsOneWidget);
     expect(find.text('Begin Guided Coherence'), findsOneWidget);
+    expect(find.text('2m'), findsOneWidget);
+    expect(find.text('3m'), findsOneWidget);
+    await tester.tap(find.text('4-7-8 Parasympathetic · 3.2 BrPM'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('4s In · 7s Hold · 8s Out'), findsOneWidget);
 
     // Tab 3: Biometric Vault, filter pills, & Poincaré detail sheet
     await tester.tap(find.text('Vault'));
