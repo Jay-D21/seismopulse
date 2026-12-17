@@ -31,6 +31,17 @@ class BreathProtocol {
 
   double get cycleSec => inhaleSec + holdInSec + exhaleSec + holdOutSec;
   double get brpm => 60.0 / cycleSec;
+
+  String get cadenceLabel {
+    final parts = <String>['${_fmt(inhaleSec)}s In'];
+    if (holdInSec > 0) parts.add('${_fmt(holdInSec)}s Hold');
+    parts.add('${_fmt(exhaleSec)}s Out');
+    if (holdOutSec > 0) parts.add('${_fmt(holdOutSec)}s Rest');
+    return parts.join(' · ');
+  }
+
+  static String _fmt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
 
 class CoherenceScreen extends ConsumerStatefulWidget {
@@ -74,9 +85,11 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
   ];
 
   int _protocolIdx = 0;
+  int _targetMinutes = 3; // 0 = Free run
   bool _running = false;
   bool _liveScgCoupling = false;
   bool _hapticCues = true;
+  bool _noSensorHint = false;
 
   Timer? _tickTimer;
   Timer? _simTimer;
@@ -137,6 +150,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
     _liveBpm = 0.0;
     _liveRmssd = 0.0;
     _coherence = 0.35;
+    _noSensorHint = false;
 
     setState(() => _running = true);
 
@@ -234,6 +248,9 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
       if (_liveScgCoupling) {
         final snap = _scg.snapshot();
         placement = snap.placement;
+        if (!sim.enabled && _elapsedSec >= 3.5 && snap.sampleCount == 0) {
+          _noSensorHint = true;
+        }
         if (snap.latestBeatTimestampMs > _lastBeatMs) {
           _lastBeatMs = snap.latestBeatTimestampMs;
           ripple = 1.0;
@@ -262,6 +279,13 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
         _liveRmssd = rmssd;
         _livePlacement = placement;
       });
+
+      if (_targetMinutes > 0 && _elapsedSec >= _targetMinutes * 60.0) {
+        if (_hapticCues) {
+          HapticFeedback.mediumImpact();
+        }
+        _stopSession(save: true);
+      }
     });
   }
 
@@ -429,8 +453,32 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
                   ? '$_phaseLabel · ${_phaseRemainingSec.toStringAsFixed(1)}s'
                   : _phaseLabel,
               subLabel: _running
-                  ? '$mins:$secs · ${(_coherence * 100).toStringAsFixed(0)}% COH'
-                  : '${proto.inhaleSec.toStringAsFixed(1)}s In · ${proto.exhaleSec.toStringAsFixed(1)}s Out · ${(proto.brpm / 60.0).toStringAsFixed(2)} Hz',
+                  ? '$mins:$secs${_targetMinutes > 0 ? ' / $_targetMinutes:00' : ''} · ${(_coherence * 100).toStringAsFixed(0)}% COH'
+                  : '${proto.cadenceLabel} · ${(proto.brpm / 60.0).toStringAsFixed(2)} Hz',
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Target Duration Presets
+          Center(
+            child: Wrap(
+              spacing: 8,
+              children: [2, 3, 5, 0].map((m) {
+                final selected = _targetMinutes == m;
+                return ChoiceChip(
+                  label: Text(m == 0 ? 'Free' : '${m}m'),
+                  selected: selected,
+                  onSelected: _running
+                      ? null
+                      : (_) => setState(() => _targetMinutes = m),
+                  selectedColor: AppColors.cyan.withValues(alpha: 0.2),
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? AppColors.cyan : AppColors.textSecondary,
+                  ),
+                );
+              }).toList(),
             ),
           ),
           const SizedBox(height: 10),
@@ -474,13 +522,15 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
                       ),
                       Text(
                         _liveScgCoupling && _running
-                            ? (_livePlacement == PlacementQuality.tilted
-                                ? 'Phone tilted — place flat on sternum'
-                                : _livePlacement == PlacementQuality.motionArtifact
-                                    ? 'Motion detected — keep still on chest'
-                                    : _liveBpm > 0
-                                        ? 'Live ${_liveBpm.toStringAsFixed(0)} BPM · ${_liveRmssd.toStringAsFixed(0)} ms RMSSD'
-                                        : 'Chest locked — acquiring initial beats...')
+                            ? (_noSensorHint
+                                ? 'No accelerometer events — enable Calibration Sim in Guide'
+                                : _livePlacement == PlacementQuality.tilted
+                                    ? 'Phone tilted — place flat on sternum'
+                                    : _livePlacement == PlacementQuality.motionArtifact
+                                        ? 'Motion detected — keep still on chest'
+                                        : _liveBpm > 0
+                                            ? 'Live ${_liveBpm.toStringAsFixed(0)} BPM · ${_liveRmssd.toStringAsFixed(0)} ms RMSSD'
+                                            : 'Chest locked — acquiring initial beats...')
                             : _liveScgCoupling && _liveBpm > 0
                                 ? 'Last ${_liveBpm.toStringAsFixed(0)} BPM · ${_liveRmssd.toStringAsFixed(0)} ms RMSSD'
                                 : sim.enabled

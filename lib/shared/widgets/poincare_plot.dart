@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/dsp/hrv_metrics.dart';
@@ -184,5 +185,5 @@ class _PoincarePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PoincarePainter oldDelegate) =>
-      oldDelegate.ibiMs != ibiMs;
+      !listEquals(oldDelegate.ibiMs, ibiMs);
 }
