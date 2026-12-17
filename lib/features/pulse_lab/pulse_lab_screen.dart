@@ -17,9 +17,12 @@ import '../../core/export/session_exporter.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/storage/biometric_session.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/ibi_tachogram.dart';
 import '../../shared/widgets/metric_widgets.dart';
 import '../../shared/widgets/oscilloscope_view.dart';
 import '../../shared/widgets/poincare_plot.dart';
+
+enum _LabViewMode { wave, poincare, tachogram }
 
 class PulseLabScreen extends ConsumerStatefulWidget {
   const PulseLabScreen({super.key});
@@ -31,11 +34,13 @@ class PulseLabScreen extends ConsumerStatefulWidget {
 class _PulseLabScreenState extends ConsumerState<PulseLabScreen>
     with WidgetsBindingObserver {
   CaptureMode _mode = CaptureMode.scg;
+  _LabViewMode _viewMode = _LabViewMode.wave;
   int _targetSeconds = 30; // 0 = Free run
   bool _isRunning = false;
   bool _transitioning = false;
   bool _hapticBeats = false;
   bool _beatFlash = false;
+  bool _cameraPermPermanentlyDenied = false;
   String? _statusMessage;
 
   final ScgProcessor _scgProcessor = ScgProcessor();
@@ -97,6 +102,7 @@ class _PulseLabScreenState extends ConsumerState<PulseLabScreen>
     setState(() {
       _isRunning = true;
       _statusMessage = null;
+      _cameraPermPermanentlyDenied = false;
       _scgSnap = ScgSnapshot.empty;
       _ppgSnap = PpgSnapshot.empty;
       _startedAt = DateTime.now();
@@ -242,8 +248,10 @@ class _PulseLabScreenState extends ConsumerState<PulseLabScreen>
       final status = await Permission.camera.request();
       if (!status.isGranted) {
         setState(() {
-          _statusMessage =
-              'Camera permission denied. Grant camera access or switch to Chest SCG mode.';
+          _cameraPermPermanentlyDenied = status.isPermanentlyDenied;
+          _statusMessage = status.isPermanentlyDenied
+              ? 'Camera permission permanently denied. Open App Settings to allow Camera PPG or switch to Chest SCG.'
+              : 'Camera permission denied. Grant camera access or switch to Chest SCG mode.';
         });
         return false;
       }
@@ -505,22 +513,26 @@ class _PulseLabScreenState extends ConsumerState<PulseLabScreen>
             cameraController: _cameraController,
             simEnabled: sim.enabled,
             errorMessage: _statusMessage,
+            showOpenSettings: _cameraPermPermanentlyDenied,
           ),
           const SizedBox(height: 12),
 
-          // Oscilloscope Header + SQI
+          // Oscilloscope Header + View Switcher + SQI
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                _mode == CaptureMode.scg
-                    ? '1–20 Hz SCG + 0.1–0.55 Hz RESP'
-                    : '0.65–4.0 Hz OPTICAL PULSE + RESP',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
-                  color: AppColors.textMuted,
+              Expanded(
+                child: Text(
+                  _mode == CaptureMode.scg
+                      ? '1–20 Hz SCG · 0.1–0.55 Hz RESP'
+                      : '0.65–4.0 Hz PPG · RESP',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ),
               SqiBadge(sqi: metrics.sqiPct),
@@ -551,33 +563,57 @@ class _PulseLabScreenState extends ConsumerState<PulseLabScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                _isRunning
-                    ? (elapsed < 2.5
-                        ? 'Stabilizing IIR bandpass filters (${(2.5 - elapsed).toStringAsFixed(1)}s)...'
-                        : 'Live Beat Pulse · ${metrics.validBeatCount} beats')
-                    : 'Standby',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textSecondary,
-                  fontFeatures: AppTheme.tabularFigures,
+              Expanded(
+                child: Text(
+                  _isRunning
+                      ? (elapsed < 2.5
+                          ? 'Stabilizing IIR filters (${(2.5 - elapsed).toStringAsFixed(1)}s)...'
+                          : 'Live Pulse · ${metrics.validBeatCount} beats')
+                      : 'Standby',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
                 ),
+              ),
+              _CompactViewToggle(
+                selected: _viewMode,
+                onChanged: (v) => setState(() => _viewMode = v),
               ),
             ],
           ),
           const SizedBox(height: 8),
 
-          OscilloscopeView(
-            waveform: waveform,
-            respWaveform: respWave,
-            peakOffsets: peaks,
-            traceColor: _mode == CaptureMode.scg ? AppColors.mint : AppColors.cyan,
-            emptyHint: _isRunning
-                ? 'Filtering initial transients (~2.5s)...'
-                : _mode == CaptureMode.scg
-                    ? 'Tap Start, lie flat, and rest phone on your sternum'
-                    : 'Tap Start and gently cover rear lens + flash with fingertip',
-          ),
+          if (_viewMode == _LabViewMode.wave)
+            OscilloscopeView(
+              waveform: waveform,
+              respWaveform: respWave,
+              peakOffsets: peaks,
+              traceColor: _mode == CaptureMode.scg ? AppColors.mint : AppColors.cyan,
+              emptyHint: _isRunning
+                  ? 'Filtering initial transients (~2.5s)...'
+                  : _mode == CaptureMode.scg
+                      ? 'Tap Start, lie flat, and rest phone on your sternum'
+                      : 'Tap Start and gently cover rear lens + flash with fingertip',
+            )
+          else if (_viewMode == _LabViewMode.poincare)
+            PoincarePlot(
+              ibiMs: _mode == CaptureMode.scg
+                  ? _scgProcessor.latestIbis
+                  : _ppgProcessor.latestIbis,
+              height: 150,
+            )
+          else
+            IbiTachogramView(
+              ibiMs: _mode == CaptureMode.scg
+                  ? _scgProcessor.latestIbis
+                  : _ppgProcessor.latestIbis,
+              height: 190,
+              accent: _mode == CaptureMode.scg ? AppColors.mint : AppColors.cyan,
+            ),
 
           if (_isRunning && _targetSeconds > 0) ...[
             const SizedBox(height: 10),
@@ -837,6 +873,7 @@ class _StatusGuidanceBanner extends StatelessWidget {
     required this.cameraController,
     required this.simEnabled,
     required this.errorMessage,
+    required this.showOpenSettings,
   });
 
   final CaptureMode mode;
@@ -846,6 +883,7 @@ class _StatusGuidanceBanner extends StatelessWidget {
   final CameraController? cameraController;
   final bool simEnabled;
   final String? errorMessage;
+  final bool showOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -867,6 +905,13 @@ class _StatusGuidanceBanner extends StatelessWidget {
                 style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
               ),
             ),
+            if (showOpenSettings) ...[
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: openAppSettings,
+                child: const Text('Settings'),
+              ),
+            ],
           ],
         ),
       );
@@ -955,7 +1000,14 @@ class _StatusGuidanceBanner extends StatelessWidget {
               child: SizedBox(
                 width: 44,
                 height: 44,
-                child: CameraPreview(cameraController!),
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: cameraController!.value.previewSize?.height ?? 44,
+                    height: cameraController!.value.previewSize?.width ?? 44,
+                    child: CameraPreview(cameraController!),
+                  ),
+                ),
               ),
             )
           else
@@ -993,6 +1045,59 @@ class _StatusGuidanceBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CompactViewToggle extends StatelessWidget {
+  const _CompactViewToggle({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final _LabViewMode selected;
+  final ValueChanged<_LabViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _pill('Wave', _LabViewMode.wave),
+          _pill('Poincaré', _LabViewMode.poincare),
+          _pill('IBI', _LabViewMode.tachogram),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(String label, _LabViewMode mode) {
+    final active = selected == mode;
+    return InkWell(
+      onTap: () => onChanged(mode),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? AppColors.mint.withValues(alpha: 0.18) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: active ? AppColors.mint : AppColors.textMuted,
+          ),
+        ),
       ),
     );
   }

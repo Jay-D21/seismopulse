@@ -7,6 +7,7 @@ import '../../core/state/app_providers.dart';
 import '../../core/storage/biometric_session.dart';
 import '../../core/storage/readiness_engine.dart';
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/ibi_tachogram.dart';
 import '../../shared/widgets/metric_widgets.dart';
 import '../../shared/widgets/oscilloscope_view.dart';
 import '../../shared/widgets/poincare_plot.dart';
@@ -296,6 +297,7 @@ class _SessionDetailSheet extends ConsumerStatefulWidget {
 
 class _SessionDetailSheetState extends ConsumerState<_SessionDetailSheet> {
   late final TextEditingController _notesCtrl;
+  bool _showTachogram = false;
 
   @override
   void initState() {
@@ -384,7 +386,29 @@ class _SessionDetailSheetState extends ConsumerState<_SessionDetailSheet> {
               const SizedBox(height: 12),
             ],
             if (session.ibiMs.length >= 3) ...[
-              PoincarePlot(ibiMs: session.ibiMs, height: 150),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Poincaré'),
+                    selected: !_showTachogram,
+                    onSelected: (_) => setState(() => _showTachogram = false),
+                    selectedColor: AppColors.mint.withValues(alpha: 0.2),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('IBI Rhythm'),
+                    selected: _showTachogram,
+                    onSelected: (_) => setState(() => _showTachogram = true),
+                    selectedColor: AppColors.cyan.withValues(alpha: 0.2),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (!_showTachogram)
+                PoincarePlot(ibiMs: session.ibiMs, height: 150)
+              else
+                IbiTachogramView(ibiMs: session.ibiMs, height: 170),
               const SizedBox(height: 14),
             ],
             Wrap(
@@ -465,10 +489,35 @@ class _SessionDetailSheetState extends ConsumerState<_SessionDetailSheet> {
                       }
                     },
                     icon: const Icon(Icons.description_outlined, size: 18),
-                    label: const Text('Export Report'),
+                    label: const Text('Markdown'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      if (session.id != null) {
+                        await ref
+                            .read(vaultSessionsProvider.notifier)
+                            .updateNotes(session.id!, _notesCtrl.text.trim());
+                      }
+                      try {
+                        await SessionExporter.shareCsv([
+                          session.copyWith(notes: _notesCtrl.text.trim()),
+                        ]);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('CSV share error: $e')),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.table_chart_outlined, size: 18),
+                    label: const Text('CSV'),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 IconButton.outlined(
                   tooltip: 'Delete session',
                   onPressed: () async {

@@ -28,3 +28,12 @@ Chronological engineering log of all static analysis checks, unit/widget test ru
   - `test/dsp_pipeline_test.dart`: 13 tests (ButterworthBandpass, NaN/Inf resilience, FftAnalyzer, PeakDetector outlier rejection, HrvCalculator RMSSD/SDNN/pNN50/Poincaré SD1/SD2, ScgProcessor 50/64/86/118 BPM + jitter/OS gap + tilt/motion, PpgProcessor 72 BPM + no-finger rejection + YUV420/BGRA8888 ROI + flatline/non-monotonic timestamp guards).
   - `test/vault_and_readiness_test.dart`: 4 tests (SQLite FFI CRUD, ReadinessEngine states & 14-day windowing, CSV escaping & Markdown/Poincaré export).
   - `test/widget_test.dart`: 2 tests (Onboarding flow, 4-tab navigation, Calibration Sim toggle, Vault filtering, Poincaré bottom sheet, Coherence Lock).
+
+### Step 4.1 — Polish Iteration 1 (Live Telemetry Views, Repaint Optimization, Permission Recovery, Single-Session CSV)
+- **Changes Applied:**
+  - Added `lib/shared/widgets/ibi_tachogram.dart` (`IbiTachogramView` RSA beat-to-beat tachogram).
+  - Added live `Wave` / `Poincaré` / `IBI` view switcher in `PulseLabScreen`, fixed `CameraPreview` aspect-ratio clipping inside circular badge, and added `Open Settings` recovery when camera permission is permanently denied.
+  - Optimized `shouldRepaint` across `OscilloscopeView`, `TrendSparkline`, and `BioPlasmaOrb` using `listEquals` and state equality guards.
+  - Added `Poincaré` / `IBI Rhythm` switcher and single-session `CSV` export in `VaultScreen` detail sheet.
+- **Static Analysis:** `flutter analyze --no-pub` -> `No issues found! (ran in 39.9s)`
+- **Test Suite:** `flutter test --no-pub` -> `19/19 tests passed`

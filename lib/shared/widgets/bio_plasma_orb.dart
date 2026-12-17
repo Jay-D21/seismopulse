@@ -215,5 +215,10 @@ class _BioPlasmaPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BioPlasmaPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _BioPlasmaPainter oldDelegate) =>
+      oldDelegate.program != program ||
+      oldDelegate.timeSec != timeSec ||
+      oldDelegate.breathPhase != breathPhase ||
+      oldDelegate.coherence != coherence ||
+      oldDelegate.pulseImpulse != pulseImpulse;
 }

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -212,6 +213,10 @@ class _OscilloscopePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OscilloscopePainter oldDelegate) {
-    return true;
+    return oldDelegate.traceColor != traceColor ||
+        oldDelegate.secondaryColor != secondaryColor ||
+        !listEquals(oldDelegate.waveform, waveform) ||
+        !listEquals(oldDelegate.respWaveform, respWaveform) ||
+        !listEquals(oldDelegate.peakOffsets, peakOffsets);
   }
 }
