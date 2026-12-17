@@ -39,13 +39,15 @@ class OscilloscopeView extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              child: CustomPaint(
-                painter: _OscilloscopePainter(
-                  waveform: waveform,
-                  respWaveform: respWaveform,
-                  peakOffsets: peakOffsets,
-                  traceColor: traceColor,
-                  secondaryColor: secondaryColor,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _OscilloscopePainter(
+                    waveform: waveform,
+                    respWaveform: respWaveform,
+                    peakOffsets: peakOffsets,
+                    traceColor: traceColor,
+                    secondaryColor: secondaryColor,
+                  ),
                 ),
               ),
             ),

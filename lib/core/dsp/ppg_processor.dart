@@ -221,7 +221,19 @@ class PpgProcessor {
     }
 
     if (!_fingerDetected) {
-      // Finger newly placed -> reset transient state cleanly
+      // If finger was off for > 0.5s, clear prior pulse history so stale beats
+      // never blend into the newly placed fingertip measurement.
+      if (_lastRawUs != null && (timestampUs - _lastRawUs!).abs() > 500000) {
+        _ppgBandpass.reset();
+        _respBandpass.reset();
+        _filteredWave.clear();
+        _respWave.clear();
+        _validIbis.clear();
+        _totalSamples = 0;
+        _lastReportedBeatCount = 0;
+        _latestMetrics = HrvMetrics.empty;
+        _latestPeakOffsets = const [];
+      }
       _fingerDetected = true;
       _dcGreen = green;
       _dcRed = red;

@@ -9,10 +9,13 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/dsp/scg_processor.dart';
 import '../../core/dsp/synthetic_signals.dart';
+import '../../core/export/session_exporter.dart';
 import '../../core/state/app_providers.dart';
 import '../../core/storage/biometric_session.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/bio_plasma_orb.dart';
+import '../../shared/widgets/metric_widgets.dart';
+import '../../shared/widgets/poincare_plot.dart';
 
 class BreathProtocol {
   const BreathProtocol({
@@ -87,6 +90,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
   int _protocolIdx = 0;
   int _targetMinutes = 3; // 0 = Free run
   bool _running = false;
+  bool _stopping = false;
   bool _liveScgCoupling = false;
   bool _hapticCues = true;
   bool _noSensorHint = false;
@@ -131,6 +135,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
   }
 
   Future<void> _toggleSession() async {
+    if (_stopping) return;
     if (_running) {
       await _stopSession(save: true);
     } else {
@@ -302,64 +307,179 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
   }
 
   Future<void> _stopSession({required bool save}) async {
-    _tickTimer?.cancel();
-    _tickTimer = null;
-    _simTimer?.cancel();
-    _simTimer = null;
+    if (_stopping) return;
+    _stopping = true;
+    try {
+      _tickTimer?.cancel();
+      _tickTimer = null;
+      _simTimer?.cancel();
+      _simTimer = null;
 
-    final duration = _elapsedSec.round();
-    final snap = _scg.snapshot();
-    final simEnabled = ref.read(calibrationSimProvider).enabled;
-    if (mounted) {
-      setState(() {
-        _running = false;
-        _phaseLabel = 'Ready';
-        _phaseRemainingSec = 0.0;
-      });
-    }
-
-    await _cleanupTimersAndSensors();
-    if (!mounted) return;
-
-    if (save && duration >= 15) {
+      final duration = _elapsedSec.round();
+      final snap = _scg.snapshot();
+      final simEnabled = ref.read(calibrationSimProvider).enabled;
       final proto = _protocols[_protocolIdx];
-      final hasLiveCardio = _liveScgCoupling && snap.metrics.bpm >= 35.0;
-      final session = BiometricSession(
-        createdAtMs: DateTime.now().millisecondsSinceEpoch,
-        mode: CaptureMode.coherence,
-        durationSec: duration,
-        bpm: hasLiveCardio ? snap.metrics.bpm : 0.0,
-        rmssd: hasLiveCardio ? snap.metrics.rmssdMs : 0.0,
-        sdnn: hasLiveCardio ? snap.metrics.sdnnMs : 0.0,
-        pnn50: hasLiveCardio ? snap.metrics.pnn50Pct : 0.0,
-        lfHf: hasLiveCardio ? snap.metrics.lfHfRatio : 1.0,
-        respRate: proto.brpm,
-        sqi: hasLiveCardio ? snap.metrics.sqiPct : 100.0,
-        coherenceScore: _coherence,
-        readinessScore: 0,
-        isSimulated: _liveScgCoupling && simEnabled,
-        ibiMs: hasLiveCardio ? _scg.latestIbis : const [],
-        notes: '${proto.name} (${proto.brpm.toStringAsFixed(1)} BrPM)',
-      );
-      await ref.read(vaultSessionsProvider.notifier).saveSession(session);
+      final cyclesCompleted = (_elapsedSec / proto.cycleSec).floor();
       if (mounted) {
+        setState(() {
+          _running = false;
+          _phaseLabel = 'Ready';
+          _phaseRemainingSec = 0.0;
+        });
+      }
+
+      await _cleanupTimersAndSensors();
+      if (!mounted) return;
+
+      if (save && duration >= 15) {
+        final hasLiveCardio = _liveScgCoupling && snap.metrics.bpm >= 35.0;
+        final session = BiometricSession(
+          createdAtMs: DateTime.now().millisecondsSinceEpoch,
+          mode: CaptureMode.coherence,
+          durationSec: duration,
+          bpm: hasLiveCardio ? snap.metrics.bpm : 0.0,
+          rmssd: hasLiveCardio ? snap.metrics.rmssdMs : 0.0,
+          sdnn: hasLiveCardio ? snap.metrics.sdnnMs : 0.0,
+          pnn50: hasLiveCardio ? snap.metrics.pnn50Pct : 0.0,
+          lfHf: hasLiveCardio ? snap.metrics.lfHfRatio : 1.0,
+          respRate: proto.brpm,
+          sqi: hasLiveCardio ? snap.metrics.sqiPct : 100.0,
+          coherenceScore: _coherence,
+          readinessScore: 0,
+          isSimulated: _liveScgCoupling && simEnabled,
+          ibiMs: hasLiveCardio ? _scg.latestIbis : const [],
+          notes:
+              '${proto.name} (${proto.brpm.toStringAsFixed(1)} BrPM · $cyclesCompleted cycles)',
+        );
+        final saved =
+            await ref.read(vaultSessionsProvider.notifier).saveSession(session);
+        if (mounted) {
+          await _showCoherenceSummarySheet(
+            saved,
+            cyclesCompleted: cyclesCompleted,
+          );
+        }
+      } else if (save && duration >= 3 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
-              'Coherence session (${duration}s · ${(_coherence * 100).toStringAsFixed(0)}%) saved to Vault.',
+              'Breathe for at least 15 seconds to save a Coherence session to your Vault.',
             ),
           ),
         );
       }
-    } else if (save && duration >= 3 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Breathe for at least 15 seconds to save a Coherence session to your Vault.',
-          ),
-        ),
-      );
+    } finally {
+      _stopping = false;
     }
+  }
+
+  Future<void> _showCoherenceSummarySheet(
+    BiometricSession session, {
+    required int cyclesCompleted,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Coherence Session Saved',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${session.durationSec}s · $cyclesCompleted breath cycles · ${session.respRate.toStringAsFixed(1)} BrPM',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                SqiBadge(sqi: session.sqi),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TelemetryMetricTile(
+                    label: 'COHERENCE',
+                    value: (session.coherenceScore * 100).toStringAsFixed(0),
+                    unit: '%',
+                    accent: AppColors.mint,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TelemetryMetricTile(
+                    label: session.bpm > 0 ? 'LOCKED HRV' : 'CADENCE',
+                    value: session.bpm > 0
+                        ? session.rmssd.toStringAsFixed(1)
+                        : session.respRate.toStringAsFixed(1),
+                    unit: session.bpm > 0 ? 'ms' : 'BrPM',
+                    accent: AppColors.cyan,
+                    subtitle: session.bpm > 0
+                        ? '${session.bpm.toStringAsFixed(0)} BPM'
+                        : 'Resonance Pacer',
+                  ),
+                ),
+              ],
+            ),
+            if (session.ibiMs.length >= 3) ...[
+              const SizedBox(height: 12),
+              PoincarePlot(ibiMs: session.ibiMs, height: 145),
+            ],
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await SessionExporter.shareMarkdown(session);
+                      } catch (_) {}
+                    },
+                    icon: const Icon(Icons.ios_share, size: 18),
+                    label: const Text('Export Report'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.mint,
+                      foregroundColor: AppColors.obsidian,
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -368,6 +488,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
     final sim = ref.watch(calibrationSimProvider);
     final mins = (_elapsedSec ~/ 60).toString().padLeft(2, '0');
     final secs = (_elapsedSec.toInt() % 60).toString().padLeft(2, '0');
+    final activeCycle = (_elapsedSec / proto.cycleSec).floor() + 1;
 
     return Scaffold(
       appBar: AppBar(
@@ -440,7 +561,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               },
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
 
           // GLSL Fragment Shader Bio-Plasma Orb
           Center(
@@ -448,16 +569,16 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               breathPhase: _breathPhase,
               coherence: _coherence,
               pulseImpulse: _pulseRipple,
-              size: 274,
+              size: 232,
               centerLabel: _running
                   ? '$_phaseLabel · ${_phaseRemainingSec.toStringAsFixed(1)}s'
                   : _phaseLabel,
               subLabel: _running
-                  ? '$mins:$secs${_targetMinutes > 0 ? ' / $_targetMinutes:00' : ''} · ${(_coherence * 100).toStringAsFixed(0)}% COH'
+                  ? '$mins:$secs${_targetMinutes > 0 ? ' / $_targetMinutes:00' : ''} · Cycle $activeCycle · ${(_coherence * 100).toStringAsFixed(0)}%'
                   : '${proto.cadenceLabel} · ${(proto.brpm / 60.0).toStringAsFixed(2)} Hz',
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           // Target Duration Presets
           Center(
@@ -466,6 +587,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               children: [2, 3, 5, 0].map((m) {
                 final selected = _targetMinutes == m;
                 return ChoiceChip(
+                  visualDensity: VisualDensity.compact,
                   label: Text(m == 0 ? 'Free' : '${m}m'),
                   selected: selected,
                   onSelected: _running
@@ -481,7 +603,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               }).toList(),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           // Smooth Breath Expansion Meter
           ClipRRect(
@@ -495,7 +617,7 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Live Chest SCG Coupling Toggle
           Container(
@@ -560,10 +682,10 @@ class _CoherenceScreenState extends ConsumerState<CoherenceScreen>
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           SizedBox(
-            height: 54,
+            height: 52,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: _running ? AppColors.crimson : AppColors.mint,

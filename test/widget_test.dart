@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:seismopulse/core/state/app_providers.dart';
 import 'package:seismopulse/core/storage/biometric_session.dart';
 import 'package:seismopulse/core/storage/vault_database.dart';
+import 'package:seismopulse/features/coherence/coherence_screen.dart';
 import 'package:seismopulse/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -152,9 +153,15 @@ void main() {
     await tester.tap(find.text('Coherence'));
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('Coherence Orb'), findsOneWidget);
+    await tester.ensureVisible(find.text('Begin Guided Coherence'));
     expect(find.text('Begin Guided Coherence'), findsOneWidget);
     expect(find.text('2m'), findsOneWidget);
     expect(find.text('3m'), findsOneWidget);
+    await tester.drag(
+      find.text('Coherence 6.0 · 6.0 BrPM'),
+      const Offset(-320, 0),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.tap(find.text('4-7-8 Parasympathetic · 3.2 BrPM'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('4s In · 7s Hold · 8s Out'), findsOneWidget);
@@ -221,6 +228,7 @@ void main() {
     await tester.tap(find.text('Begin Guided Coherence'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Finish & Save Session'), findsOneWidget);
+    expect(find.textContaining('Cycle 1'), findsOneWidget);
     await tester.ensureVisible(find.text('Finish & Save Session'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('Finish & Save Session'));

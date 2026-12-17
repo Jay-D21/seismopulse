@@ -2,7 +2,7 @@
 
 **Project:** SeismoPulse (`com.ilabs.applab.seismopulse`)  
 **Repository:** https://github.com/Jay-D21/seismopulse  
-**Current Phase:** PHASE_4_VERIFICATION_AND_POLISH (Iteration 1 Complete -> Iteration 2 Next)  
+**Current Phase:** PHASE_5_STORE_KIT_AND_RELEASE -> Completed & Tagged `v1.0.0`  
 
 ---
 
@@ -15,31 +15,27 @@
   - `fftea ^1.5.0+1`: Pure-Dart real FFT for heart/respiratory frequency peaks & LF/HF HRV spectral ratio.
   - `sqflite ^2.4.2+1` (+ `sqflite_common_ffi` dev): Zero-cloud local biometric vault.
   - `flutter_riverpod ^3.3.2`: Riverpod 3 `Notifier` / `NotifierProvider` reactive state architecture.
-  - `wakelock_plus`, `permission_handler`, `share_plus`, `path_provider`, `shared_preferences`, `intl`, `path`.
-- **Custom Shader:** `shaders/bio_plasma.frag` compiled via Flutter Impeller runtime effect, driven by breathing phase, coherence score, and live heartbeat shockwave ripple.
-- **Asset Generation:** `scripts/generate_brand_assets.py` (Python PIL) deterministically builds master 1024x1024 icon, adaptive foregrounds, iOS `AppIcon.appiconset`, Play Store 512x512 icon, and 1024x500 Feature Graphic.
-- **Implemented Modules:**
-  - `lib/core/dsp/`: `biquad_filter.dart`, `fft_analyzer.dart`, `peak_detector.dart`, `hrv_metrics.dart`, `scg_processor.dart`, `ppg_processor.dart`, `synthetic_signals.dart`.
-  - `lib/core/storage/` & `lib/core/export/`: `biometric_session.dart`, `vault_database.dart`, `readiness_engine.dart`, `session_exporter.dart`.
-  - `lib/core/state/app_providers.dart` & `lib/core/theme/app_theme.dart`.
-  - `lib/features/`: `onboarding/`, `pulse_lab/`, `coherence/`, `vault/`, `guide/`.
-  - `lib/shared/widgets/`: `oscilloscope_view.dart`, `bio_plasma_orb.dart`, `poincare_plot.dart`, `metric_widgets.dart`.
-  - `store_release_kit/`: Store listing, privacy policy, terms of service, data safety form guide, release signing guide, and generated PNG graphics.
+  - `permission_handler ^12.0.1` (pinned for AGP 8.11.1 compatibility vs 14.x AGP 9 requirement).
+  - `wakelock_plus`, `share_plus`, `path_provider`, `shared_preferences`, `intl`, `path`.
+- **Custom Shader:** `shaders/bio_plasma.frag` compiled via Flutter Impeller runtime effect, driven by breathing phase, coherence score, and live heartbeat shockwave ripple (with headless Canvas fallback for widget tests).
+- **Polish Iteration Upgrades:**
+  - **Iteration 1:** Added non-linear **Poincaré HRV Geometry (`SD1`/`SD2`)** scatter plot (`lib/shared/widgets/poincare_plot.dart`), exposed `ScgProcessor.latestIbis`, added live beat-pulse indicator + filter stabilization timer + post-scan completion modal with instant Markdown export.
+  - **Iteration 2:** Added `CalibrationSim` coupling inside `CoherenceScreen` (RSA breath-modulated heartbeats pulsing `uPulseRipple`), 4-phase breath countdown & cycle counter, `VaultScreen` capture-mode filter pills, and double-tap `_transitioning` capture guard.
+- **Asset & Launch Kit Generation:** `scripts/generate_brand_assets.py` (Python PIL) deterministically generates icons/graphics; `/store_release_kit/` houses store copy, Privacy Policy, Terms of Service, Data Safety / App Privacy answers, and release signing instructions.
 
 ---
 
 ## 2. Progress Tracker
 
 - [x] Phase 1: Market research, GitHub repo `Jay-D21/seismopulse`, `README.md`, `SPECIFICATION.md`
-- [x] Phase 2: `ARCHITECTURE.md`, `pubspec.yaml` dependencies, Android/iOS permissions & deployment targets, GLSL shader & brand icons generated
-- [x] Phase 3: Core DSP Engine, SQLite Vault & Readiness Engine, Theme & Custom Widgets, Pulse Lab, Coherence Orb, Vault & Export, Guide & Onboarding
-- [ ] Phase 4: Static analysis, DSP + widget + edge-case tests, 2 polish iterations, release APK/AAB & iOS verification
-- [ ] Phase 5: Store release kit & GitHub `v1.0.0` release
+- [x] Phase 2: `ARCHITECTURE.md`, `pubspec.yaml` dependencies, Android/iOS permissions & deployment targets, GLSL shader & brand icons
+- [x] Phase 3: Core DSP Engine (`lib/core/dsp/`), SQLite Vault & Readiness Engine (`lib/core/storage/`), Exporter (`lib/core/export/`), UI screens & shaders
+- [x] Phase 4: Static analysis (`0` issues), 18/18 unit/vault/widget tests passing, 2 polish iterations, Android release `.apk` & `.aab` compiled & verified, iOS target configured
+- [x] Phase 5: `/store_release_kit/` finalized, committed & pushed to GitHub, tagged `v1.0.0` Release with APK & AAB binaries attached
 
 ---
 
 ## 3. Wake-Up Instructions (Next Session)
 
-1. Execute Phase 4 Polish Iteration 1 (UX/DSP refinements & painter repaint optimizations).
-2. Execute Phase 4 Polish Iteration 2 (Coherence protocol pacing clarity, live IBI/Poincaré view toggle, permission settings recovery, and expanded edge-case tests).
-3. Run Android release builds (`flutter build apk --release` & `flutter build appbundle --release`), verify iOS configuration, and publish GitHub `v1.0.0` release.
+- All phases for `seismopulse` v1.0.0 are complete (`factory_state.json` set to `AWAITING_USER_APPROVAL`).
+- Wait for user command **"GO NEXT"** before archiving `seismopulse` to `/completed_apps/seismopulse/` and launching Cycle #2.

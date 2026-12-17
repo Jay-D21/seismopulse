@@ -73,15 +73,17 @@ class _BioPlasmaOrbState extends State<BioPlasmaOrb>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          ClipOval(
-            child: CustomPaint(
-              size: Size(widget.size, widget.size),
-              painter: _BioPlasmaPainter(
-                program: _program,
-                timeSec: _timeSec,
-                breathPhase: widget.breathPhase,
-                coherence: widget.coherence,
-                pulseImpulse: widget.pulseImpulse,
+          RepaintBoundary(
+            child: ClipOval(
+              child: CustomPaint(
+                size: Size(widget.size, widget.size),
+                painter: _BioPlasmaPainter(
+                  program: _program,
+                  timeSec: _timeSec,
+                  breathPhase: widget.breathPhase,
+                  coherence: widget.coherence,
+                  pulseImpulse: widget.pulseImpulse,
+                ),
               ),
             ),
           ),
